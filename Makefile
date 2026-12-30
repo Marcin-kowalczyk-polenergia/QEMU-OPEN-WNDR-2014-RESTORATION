@@ -26,7 +26,8 @@ endif
 all: kernel ramdisk
 	@echo 'Built build/vmlinux and build/router.cpio.'
 	@if test ! -e local/state.ext4; then echo 'For a new router, run ./create-disk.sh once.'; fi
-	@echo 'Use ./run.sh --lan for a local browser or ./run.sh for the console.'
+	@echo 'Start with ./run.sh and open http://192.168.1.1/ in your Linux browser.'
+	@echo 'For the serial console alone, use ./run.sh --console.'
 
 # Install a standalone copy. Each instance owns its private settings disk.
 PREFIX ?= $(HOME)/wndr-run
@@ -39,6 +40,7 @@ install: kernel ramdisk
 	cp -R LICENSES docs "$(run_dir)/"
 	@echo 'Installed in $(run_dir). Existing settings are untouched.'
 	@if test ! -e "$(run_dir)/local/state.ext4"; then echo 'Copy a stopped router’s local/state.ext4 or run ./create-disk.sh once in that directory.'; fi
+	@echo 'Run ./run.sh from the installed directory to start the router.'
 
 help:
 	@echo 'make           Build both the kernel and the ramdisk'

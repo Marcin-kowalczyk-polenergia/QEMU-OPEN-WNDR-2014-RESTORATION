@@ -33,14 +33,16 @@ sudo apt install qemu-system-mips e2fsprogs util-linux iproute2
 - **Source checkout** — [build the images](#build-from-source) and stay in the repository root.
 - **Prebuilt runtime** — if available under [Releases](https://github.com/Marcin-kowalczyk-polenergia/QEMU-OPEN-WNDR-2014-RESTORATION/releases), extract `wndr-2014-runtime.tar.gz` and enter `wndr-2014/`. You can skip compilation.
 
-Run as a regular user. Skip the first line if you already have a settings disk.
+Run as a regular user. Skip the first line if you already have a settings disk. The launcher uses `sudo` to connect your Linux host to LAN1.
 
 ```sh
 ./create-disk.sh       # once per router
-./run.sh --lan         # each time you want to start it
+./run.sh               # each time you want to start it
 ```
 
 Leave the terminal open. Once the router starts, visit <http://192.168.1.1/> on the same Linux host. On WSL 2, use Linux Firefox in the same distribution.
+
+The terminal is the router's serial console. Press **Ctrl+C** to interrupt a command such as `ping`. To shut down, type `poweroff` at the guest prompt and wait for QEMU to exit.
 
 Sign in with `admin` and `password`. Change the password under **Advanced → Administration → Set Password**.
 
@@ -48,7 +50,7 @@ Sign in with `admin` and `password`. Change the password under **Advanced → Ad
 
 1. In **Advanced → Setup → LAN Setup**, change only **Device Name** to `LabRouter`. Click **Apply** and confirm.
 2. At the router's `#` prompt, type `nvram panel lan`. The first line should now begin with `LabRouter`. Try `nvram panel stats` for traffic counters or `nvram panel help` for more commands.
-3. Type `poweroff` in the guest and wait for QEMU to exit. Run `./run.sh --lan` again and check the name in Firefox.
+3. Type `poweroff` in the guest and wait for QEMU to exit. Run `./run.sh` again and check the name in Firefox.
 
 ### Connections
 
@@ -56,17 +58,19 @@ The [launcher](run.sh) starts QEMU with outbound IPv4 by default. These examples
 
 | Host command | Host access | WAN |
 | --- | --- | --- |
-| `./run.sh --lan` | Browser and console | Connected |
-| `./run.sh` | Console | Connected |
-| `./run.sh --lan --offline` | Browser and console | Disconnected |
-| `./run.sh --offline` | Console | Disconnected |
+| `./run.sh` | Browser and console | Connected |
+| `./run.sh --offline` | Browser and console | Disconnected |
+| `./run.sh --console` | Console only | Connected |
+| `./run.sh --console --offline` | Console only | Disconnected |
 
 <details>
 <summary>Startup problems, WSL and address conflicts</summary>
 
 If the shell cannot find `mkfs.ext4` or `debugfs` after installing `e2fsprogs`, include the system tools with `export PATH="$PATH:/usr/sbin:/sbin"`.
 
-`--lan` needs a writable `/dev/net/tun` and uses `sudo` for network setup. It puts the Linux host on the first free LAN port using a temporary TAP (`wndr0`) at `192.168.1.250/24`. The host can reach the router and the other clients on `192.168.1.0/24`. Its default route and DNS stay unchanged. Keep `.250` free. For a larger lab you can end the DHCP pool at `.249` in LAN Setup. Exclude the router address from any browser proxy.
+The default connection needs a writable `/dev/net/tun`. It uses a temporary TAP (`wndr0`) at `192.168.1.250/24`. The host can reach the router and the other clients on `192.168.1.0/24`. Its default route and DNS stay unchanged. Keep `.250` free. For a larger lab you can end the DHCP pool at `.249` in LAN Setup. Exclude the router address from any browser proxy.
+
+If the guest shell works but the panel does not open, run `ip route get 192.168.1.1` in a second terminal on the Linux host. With factory settings, look for `dev wndr0` and `src 192.168.1.250`. A successful ping from the guest to the Internet only tests the WAN.
 
 If the Linux routing table already covers that subnet, the automatic host connection stops. Check for overlap with your home network or VPN, including networks on the Windows side of WSL. Leave existing routes alone. You can still [connect an isolated lab](#connect-lan-clients) without `--lan`. For a custom subnet, configure your own TAP and host address, then use `./run.sh --lan1=tap:mytap`. See `nvram panel help` for `lan set`.
 
@@ -137,7 +141,7 @@ All four ports accept all four options. For instance, put the host on LAN4, a la
 ./run.sh --lan4=host --lan2=bridge:br-lab --lan1=socket:23001
 ```
 
-`--lan` picks the first free jack for the host after all explicit choices. To use all four for other clients, leave out both `--lan` and `host`. Unassigned ports stay unplugged. Use `./run.sh --help` for the options.
+Assigning any port replaces the default wiring. Add `--lan` to put the host on the first free jack, or choose a specific jack with `--lan4=host`, for example. Unassigned ports stay unplugged. Use `./run.sh --help` for the options.
 
 **Keep the lab separate.** The router serves DHCP on every LAN jack. Never bridge it to a home or office network. Connect each external network only once to avoid a switching loop. `--offline` disconnects the WAN only.
 

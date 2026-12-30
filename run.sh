@@ -5,7 +5,12 @@ set -eu
 CDPATH= cd -P -- "$(dirname -- "$0")"
 
 usage='Usage: ./run.sh [--offline] [--lan] [--lan1=LINK ... --lan4=LINK]
-  --lan             Put this host on the first free LAN port
+       ./run.sh [--offline] --console
+
+  With no LAN options, connect this Linux host to LAN1 for browser access.
+  Custom links replace that default. The serial console stays available.
+  --console         Leave all four LAN ports unplugged
+  --lan             Add this host on the first free LAN port
   --lanN=host       Put this host on port N (192.168.1.250/24)
   --lanN=tap:NAME   Use an existing TAP, configured by you
   --lanN=bridge:BR  Attach to an existing isolated Linux bridge
@@ -25,10 +30,12 @@ saved_link "${LAN2_TAP:-}" "${LAN2_PORT:-}" 2; lan2=$saved
 saved_link "${LAN3_TAP:-}" "${LAN3_PORT:-}" 3; lan3=$saved
 saved_link "${LAN4_TAP:-}" "${LAN4_PORT:-}" 4; lan4=$saved
 auto_host=no
+console=no
 offline=no
 for opt do
     case "$opt" in
         --lan) auto_host=yes ;;
+        --console) console=yes ;;
         --offline) offline=yes ;;
         --lan1=?*) [ -z "$lan1" ] || fail 'LAN1 already assigned'; lan1=${opt#*=} ;;
         --lan2=?*) [ -z "$lan2" ] || fail 'LAN2 already assigned'; lan2=${opt#*=} ;;
@@ -38,6 +45,13 @@ for opt do
         *) fail "$usage" ;;
     esac
 done
+# Never add a host connection to a custom lab unless requested.
+if [ "$console" = yes ]; then
+    [ "$auto_host" = no ] && [ -z "$lan1$lan2$lan3$lan4" ] ||
+        fail 'Use --console without LAN options or LANn_TAP/LANn_PORT settings.'
+elif [ -z "$lan1$lan2$lan3$lan4" ]; then
+    auto_host=yes
+fi
 # Resolve the convenience flag after explicit assignments, regardless of order.
 case " $lan1 $lan2 $lan3 $lan4 " in *' host '*) auto_host=no ;; esac
 if [ "$auto_host" = yes ]; then
@@ -141,20 +155,26 @@ for link in "$lan1" "$lan2" "$lan3" "$lan4"; do
     esac
 done
 
+lan_error() {
+    cmd='./run.sh --console'
+    if [ "$offline" = yes ]; then cmd="$cmd --offline"; fi
+    fail "$1 For the serial console alone, run $cmd."
+}
 if [ "$managed" = yes ]; then
     for tool in ip sudo; do
-        command -v "$tool" >/dev/null || fail "Install $tool first"
+        command -v "$tool" >/dev/null || lan_error "The LAN connection requires $tool."
     done
-    [ -c /dev/net/tun ] && [ -w /dev/net/tun ] || fail 'The host needs access to /dev/net/tun'
+    [ -c /dev/net/tun ] && [ -w /dev/net/tun ] || lan_error 'The host needs access to /dev/net/tun.'
 fi
 
 if [ "$host" = yes ]; then
     # The host gets a connected subnet route, so check both wider and narrower routes.
-    narrow=$(ip -4 route show table all root 192.168.1.0/24)
-    wide=$(ip -4 route show table all match 192.168.1.0/24)
+    narrow=$(ip -4 route show table all root 192.168.1.0/24) &&
+    wide=$(ip -4 route show table all match 192.168.1.0/24) ||
+        lan_error 'Could not check the host routing table.'
     wide=$(printf '%s\n' "$wide" | sed '/^default /d')
     if [ -n "$narrow" ] || [ -n "$wide" ]; then
-        fail 'An existing route overlaps 192.168.1.0/24. See README.md for other LAN options.'
+        lan_error 'An existing route overlaps 192.168.1.0/24. See README.md for other LAN options.'
     fi
 fi
 
@@ -189,12 +209,12 @@ for link in "$lan1" "$lan2" "$lan3" "$lan4"; do
         host|bridge:*)
             tap=wndr$n
             if [ "$link" = host ]; then tap=wndr0; fi
-            [ ! -e "/sys/class/net/$tap" ] || fail "$tap already exists. Left untouched."
+            [ ! -e "/sys/class/net/$tap" ] || lan_error "$tap already exists. Left untouched."
+            echo "Setting up $tap on LAN$n with sudo."
             sudo ip tuntap add dev "$tap" mode tap user "$(id -u)"
             created="$tap $created"
             if [ "$link" = host ]; then
                 sudo ip addr add 192.168.1.250/24 dev "$tap"
-                echo 'Open http://192.168.1.1/ in your Linux browser once the router starts.'
             else
                 sudo ip link set dev "$tap" master "$value"
                 echo "LAN$n connected to bridge $value."
@@ -205,13 +225,20 @@ for link in "$lan1" "$lan2" "$lan3" "$lan4"; do
     set -- "$@" "tap,id=lan$n,ifname=$tap,script=no,downscript=no"
 done
 
+if [ "$host" = yes ]; then
+    echo 'Open http://192.168.1.1/ in your Linux browser once the router starts.'
+elif [ "$console" = yes ]; then
+    echo 'Console only. All LAN ports are unplugged.'
+fi
 if [ "$offline" = yes ]; then echo 'WAN disconnected.'
 else echo 'WAN uses QEMU user networking with outbound IPv4.'; fi
 echo "Settings disk: $PWD/$disk. Type poweroff at the guest prompt to finish."
+# Pass Ctrl+C to the guest terminal so it interrupts the foreground command.
 qemu-system-mipsel -M malta -cpu 24Kf -accel tcg -m 256 \
     -kernel "$images/vmlinux" -initrd "$images/router.cpio" \
     -append 'console=ttyS0 rdinit=/init panic=0 i8042.noaux initramfs_async=0' \
-    -vga none -display none -monitor none -serial stdio \
+    -vga none -display none -monitor none \
+    -chardev stdio,id=uart0,signal=off -serial chardev:uart0 \
     -drive "file=$disk,format=raw,if=ide,index=0" \
     -netdev "$1" -device e1000,romfile=,netdev=lan1,mac=52:54:00:12:34:56,addr=0x13 \
     -netdev "$wan" -device e1000,romfile=,netdev=wan,mac=52:54:00:12:34:57,addr=0x14 \
