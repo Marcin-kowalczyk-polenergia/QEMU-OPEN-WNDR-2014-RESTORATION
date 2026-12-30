@@ -1,6 +1,6 @@
 # Restoring my 2014 WNDR4500v2 Tor router in QEMU
 
-In 2014 I was building custom firmware for my NETGEAR WNDR4500v2. A browser on the LAN could use the router normally aas well  as a proxy. The on/off switch was right there on the router's home page to choose if you can stay on the surface or go deep. Even if activated the default configuration still needs you to configure extra proxy step in the browser - so that it works normally for multiple clients on opt-in basis.
+In 2014 I was building custom firmware for my NETGEAR WNDR4500v2. I wanted to use Tor in one browser while everyone else on the LAN carried on as usual. The switch on the router's home page started Tor and Polipo together. I could point a browser at Polipo's HTTP proxy to send its traffic through Tor. Everything else kept using the normal Internet connection.
 
 Twelve years later, you can boot the wired router on QEMU's MIPS Malta board. Connect a laptop or a virtual machine, give it a DHCP reservation in the web panel and watch its traffic at the serial console. Power the router off and the reservation will still be there tomorrow.
 
@@ -36,14 +36,13 @@ On Debian or Ubuntu, install the runtime tools once.
 sudo apt install qemu-system-mips e2fsprogs util-linux iproute2
 ```
 
-- **Source checkout** — [build the images](#build-from-source) and stay in the repository root.
-- **Prebuilt runtime** — if available under [Releases](https://github.com/Marcin-kowalczyk-polenergia/QEMU-OPEN-WNDR-2014-RESTORATION/releases), extract `wndr-2014-runtime.tar.gz` and enter `wndr-2014/`. You can skip compilation.
+- **Prebuilt runtime** — download `wndr-2014-runtime.tar.gz` from [v1.0.0](https://github.com/Marcin-kowalczyk-polenergia/QEMU-OPEN-WNDR-2014-RESTORATION/releases/tag/v1.0.0). Extract it into a fresh directory and enter `wndr-2014/`. The 32 MiB settings disk is included.
+- **Source checkout** — [build the images](#build-from-source) and stay in the repository root. Run `./create-disk.sh` once if you don't already have `local/state.ext4`.
 
-Run as a regular user. Skip the first line if you already have a settings disk. The launcher uses `sudo` to connect your Linux host to LAN1.
+Start the router as a regular user. The launcher uses `sudo` to connect your Linux host to LAN1.
 
 ```sh
-./create-disk.sh       # once per router
-./run.sh               # each time you want to start it
+./run.sh
 ```
 
 Leave the terminal open. Once the router starts, visit <http://192.168.1.1/> on the same Linux host. On WSL 2, use Linux Firefox in the same distribution.
@@ -78,7 +77,7 @@ The default connection needs a writable `/dev/net/tun`. It uses a temporary TAP 
 
 If the guest shell works but the panel does not open, run `ip route get 192.168.1.1` in a second terminal on the Linux host. With factory settings, look for `dev wndr0` and `src 192.168.1.250`. A successful ping from the guest to the Internet only tests the WAN.
 
-If the Linux routing table already covers that subnet, the automatic host connection stops. Check for overlap with your home network or VPN, including networks on the Windows side of WSL. Leave existing routes alone. You can still [connect an isolated lab](#connect-lan-clients) without `--lan`. For a custom subnet, configure your own TAP and host address, then use `./run.sh --lan1=tap:mytap`. See `nvram panel help` for `lan set`.
+If the Linux routing table already covers that subnet, the automatic host connection stops. Check for overlap with your home network or VPN, including networks on the Windows side of WSL. Leave existing routes alone. Use `./run.sh --console` for the serial console alone or [connect an isolated lab](#connect-lan-clients) through an existing bridge. For a custom subnet, configure your own TAP and host address, then use `./run.sh --lan1=tap:mytap`. See `nvram panel help` for `lan set`.
 
 The temporary TAP is `wndr0` for the host and `wndrN` for a bridge on LAN N. If a session is interrupted, confirm QEMU has stopped and the TAP belongs to this session before removing it, for example with `sudo ip tuntap del dev wndr0 mode tap`.
 
@@ -227,3 +226,5 @@ For a panel change, edit `rootfs/overlay/router/www/`. List any new files in `ro
 ## Licenses
 
 See the MIT notices for my [original helpers](LICENSES/helpers/MIT.txt) and [restoration work](LICENSES/MIT-project.txt). Third-party components retain their own [licenses and credits](LICENSES/). The [redistribution notes](LICENSES/LICENSING-CHANGES.md) explain the replacement artwork and omitted country tables. [Relinking instructions](LICENSES/toolchain/STATIC.md#changing-a-library) cover the statically linked programs.
+
+If you downloaded the runtime, follow the source links in the [online copy of the v1.0.0 notes](https://github.com/Marcin-kowalczyk-polenergia/QEMU-OPEN-WNDR-2014-RESTORATION/blob/v1.0.0/LICENSES/LICENSING-CHANGES.md). The [release](https://github.com/Marcin-kowalczyk-polenergia/QEMU-OPEN-WNDR-2014-RESTORATION/releases/tag/v1.0.0) includes the Debian glibc sources and cross-build changes in `wndr-2014-glibc-source.tar.gz`.
