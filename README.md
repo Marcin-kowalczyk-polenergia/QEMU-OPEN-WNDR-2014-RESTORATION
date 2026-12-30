@@ -18,7 +18,13 @@ This project brings back my March 2014 build based on NETGEAR firmware **V1.0.0.
 >
 > — `V2tor-monitor.c`, 16 March 2014
 
-The old kernel expected a Broadcom board. Linux 6.1.195 now drives five emulated Ethernet adapters. Four form the LAN bridge and one handles the WAN. Behind the restored Basic and Advanced tabs, new management code handles DHCP, port forwarding, static routes and backups. Linux routes the packets and performs NAT. There are no emulated radios.
+The old kernel expected a Broadcom board. Linux 6.1.195 now drives five emulated Ethernet adapters. Four form the LAN bridge and one handles the WAN. Linux routes the packets and performs NAT. There are no emulated radios.
+
+Where I couldn't confirm permission to redistribute a vendor component, I used an open-source alternative. In place of the original `httpd`, Boa now serves the web pages and `lan-admin` handles sign-in.
+
+I kept the familiar Basic and Advanced tabs and rewrote much of the web interface, including the live status displays and settings forms. New management code handles DHCP, port forwarding, static routes and backups.
+
+The Tor switch is still on the home page, right where I put it in 2014. For [licensing reasons](LICENSES/LICENSING-CHANGES.md#panel), I replaced the original banner and several dashboard icons. I drew the MMXIV lettering on the new map, and three linked routers now stand in for the Tor logo.
 
 **For private labs only. Never flash these images to hardware.** The dashboard shows whether Tor 0.2.4.21 and Polipo are running locally. It cannot confirm a working Tor circuit. Don't rely on this historical software for anonymity.
 
